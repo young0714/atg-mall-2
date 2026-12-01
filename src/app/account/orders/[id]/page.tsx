@@ -114,7 +114,12 @@ export default async function OrderDetailPage({
           )}
 
           <div className="card p-5">
-            <h2 className="mb-4 font-semibold text-navy-900">Order Timeline</h2>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="font-semibold text-navy-900">Order Timeline</h2>
+              <Link href={`/track/${order.orderNumber}`} className="text-sm font-semibold text-atgblue-600 hover:underline">
+                Track this order →
+              </Link>
+            </div>
             <StatusTimeline events={order.trackingEvents} />
           </div>
 
