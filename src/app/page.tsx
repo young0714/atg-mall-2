@@ -9,6 +9,7 @@ import { ServicesPromo } from "@/components/home/ServicesPromo";
 import { ShopTheWorld } from "@/components/home/ShopTheWorld";
 import { HowItWorks } from "@/components/home/HowItWorks";
 import { Testimonials } from "@/components/home/Testimonials";
+import { HomeTrackBox } from "@/components/home/HomeTrackBox";
 import { ProductCard } from "@/components/shop/ProductCard";
 import { CategoryCard } from "@/components/shop/CategoryCard";
 import { Section, SectionHeading, Container } from "@/components/ui/Section";
@@ -101,8 +102,13 @@ export default async function HomePage() {
       {user ? (
         <WelcomeBack firstName={user.fullName.split(" ")[0]} wallet={wallet} recentOrder={recentOrder} />
       ) : (
+        <Hero destination={destination.isoCode} countries={countries} heroImages={heroImages} heroSlideDurationMs={heroSlideDurationMs} />
+      )}
+
+      <HomeTrackBox />
+
+      {!user && (
         <>
-          <Hero destination={destination.isoCode} countries={countries} heroImages={heroImages} heroSlideDurationMs={heroSlideDurationMs} />
           <ServicesPromo />
           <ShopTheWorld />
         </>
