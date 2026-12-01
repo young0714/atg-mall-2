@@ -5,6 +5,7 @@ import { formatMoney } from "@/lib/money";
 import { priceWithSale, type SaleRule } from "@/lib/salePricing";
 import { getActiveSale } from "@/lib/services/saleService";
 import { sendTransactionalEmail } from "@/lib/services/notificationService";
+import { sendPushToUser } from "@/lib/services/pushService";
 import { APP_URL, escapeHtml, renderEmailLayout } from "@/lib/email/emailLayout";
 
 /**
@@ -15,7 +16,8 @@ import { APP_URL, escapeHtml, renderEmailLayout } from "@/lib/email/emailLayout"
  *   reminder 2 — secondAfterDays after reminder 1 (0 turns it off)
  * Nothing is sent if the customer has ordered since, emptied the cart, opted
  * out, or every item has gone unavailable. Adding to the cart again starts the
- * reminders over. No coupons: the email only links back to the cart.
+ * reminders over. No coupons: the email only links back to the cart. Customers
+ * who allowed notifications also get it as a push.
  */
 
 const MAX_CART_AGE_DAYS = 7; // never start reminders for carts older than this (also protects the first run)
@@ -244,6 +246,12 @@ export async function runCartReminders(now: Date = new Date()): Promise<RunSumma
       saleHeadline: sale?.headline ?? null,
     });
     await sendTransactionalEmail({ to: cart.user.email, subject: email.subject, body: email.text, html: email.html });
+    await sendPushToUser(cart.user.id, {
+      title: email.subject,
+      body: items.length === 1 ? `${items[0].name} is still in your cart.` : `${items[0].name} and ${items.length - 1} more are still in your cart.`,
+      url: "/cart",
+      tag: "cart-reminder",
+    });
     await db.cartReminderLog.create({ data: { cartId: cart.id, userId: cart.user.id, stage: nextStage, itemCount: items.length, sentAt: now } });
     summary.sent[nextStage]++;
     await new Promise((r) => setTimeout(r, SEND_GAP_MS));

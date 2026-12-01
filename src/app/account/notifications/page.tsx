@@ -5,6 +5,7 @@ import { markAllNotificationsReadAction, markNotificationReadAction } from "./ac
 import { Pagination } from "@/components/ui/Pagination";
 import type { Metadata } from "next";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { PushToggle } from "@/components/push/PushToggle";
 
 export const metadata: Metadata = { title: "Notifications" };
 export const dynamic = "force-dynamic";
@@ -55,6 +56,8 @@ export default async function NotificationsPage({
           </form>
         )}
       </div>
+
+      <PushToggle publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ""} />
 
       <div className="card">
         {notifications.length === 0 ? (

@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { notificationService, NOTIFICATION_EVENTS } from "./notificationService";
 import { walletService } from "./walletService";
 import { reloadlyService } from "./reloadlyService";
 import { giftCardService } from "./reloadlyGiftCardService";
@@ -131,6 +132,7 @@ export async function purchaseAirtime(params: PurchaseAirtimeParams): Promise<Pu
       providerCostMinor: result.costMinor,
     },
   });
+  await notifyDigitalDelivered(order.id);
 
   return { ok: true, orderId: order.id };
 }
@@ -245,6 +247,7 @@ export async function purchaseGiftCard(params: PurchaseGiftCardParams): Promise<
       deliveryPayload: (redeemCode as unknown as Prisma.InputJsonValue) ?? undefined,
     },
   });
+  await notifyDigitalDelivered(order.id);
 
   return { ok: true, orderId: order.id };
 }
@@ -351,6 +354,37 @@ export async function purchaseUtilityBill(params: PurchaseUtilityBillParams): Pr
       deliveryPayload: result.rawStatus ? ({ rawStatus: result.rawStatus } as unknown as Prisma.InputJsonValue) : undefined,
     },
   });
+  await notifyDigitalDelivered(order.id);
 
   return { ok: true, orderId: order.id };
+}
+
+/** In-app + push note once a digital purchase has gone through. Never throws: the purchase already succeeded. */
+async function notifyDigitalDelivered(orderId: string): Promise<void> {
+  try {
+    const o = await db.digitalServiceOrder.findUnique({
+      where: { id: orderId },
+      select: { userId: true, type: true, operatorName: true, recipientPhone: true, subscriberAccountNumber: true, user: { select: { email: true } } },
+    });
+    if (!o) return;
+    const masked = (v: string | null) => (v && v.length > 4 ? `•••${v.slice(-4)}` : v ?? "");
+    const copy = {
+      AIRTIME: { title: "✅ Airtime delivered", body: `${o.operatorName} airtime sent to ${masked(o.recipientPhone)}.` },
+      BUNDLE: { title: "✅ Bundle delivered", body: `${o.operatorName} bundle sent to ${masked(o.recipientPhone)}.` },
+      GIFT_CARD: { title: "🎁 Your gift card is ready", body: `Your ${o.operatorName} gift card is ready. Open ATG Mall to see the code.` },
+      UTILITY_BILL: { title: "⚡ Bill payment sent", body: `Your ${o.operatorName} payment${o.subscriberAccountNumber ? ` for ${masked(o.subscriberAccountNumber)}` : ""} has been sent.` },
+    }[o.type];
+    await notificationService.notify({
+      userId: o.userId,
+      userContact: o.user.email,
+      event: NOTIFICATION_EVENTS.DIGITAL_SERVICE_DELIVERED,
+      title: copy.title,
+      body: copy.body,
+      url: "/digital-services",
+      channels: ["IN_APP", "PUSH"],
+    });
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error("[digitalServiceOrderService] delivery notification failed", err);
+  }
 }

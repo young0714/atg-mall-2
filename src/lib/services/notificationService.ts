@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import type { NotificationChannel } from "@prisma/client";
+import { sendPushToUser } from "./pushService";
 
 /**
  * NotificationService — dispatch abstraction for order/shipment lifecycle
@@ -9,7 +10,8 @@ import type { NotificationChannel } from "@prisma/client";
  * Always writes an IN_APP `Notification` row (so the customer dashboard has
  * something real to show). EMAIL sends for real via Resend when
  * RESEND_API_KEY is set, falling back to a console-log mock otherwise.
- * SMS/WhatsApp/Push remain mocked — no provider integrated yet. Wire a
+ * PUSH sends for real via Web Push (pushService.ts). SMS/WhatsApp remain
+ * mocked — no provider integrated yet. Wire a
  * `Live*Transport` per channel behind the `Transport` interface below when
  * credentials and templates are ready.
  */
@@ -28,6 +30,9 @@ export const NOTIFICATION_EVENTS = {
   OUT_FOR_DELIVERY: "OUT_FOR_DELIVERY",
   DELIVERED: "DELIVERED",
   ACCOUNT_ACCESS_LINK: "ACCOUNT_ACCESS_LINK",
+  ORDER_STATUS_UPDATE: "ORDER_STATUS_UPDATE",
+  DIGITAL_SERVICE_DELIVERED: "DIGITAL_SERVICE_DELIVERED",
+  WALLET_DEPOSIT: "WALLET_DEPOSIT",
   PASSWORD_RESET_REQUESTED: "PASSWORD_RESET_REQUESTED",
   PASSWORD_CHANGED: "PASSWORD_CHANGED",
 } as const;
@@ -109,6 +114,8 @@ export interface NotificationService {
     // any other non-email transport ignore it); `body` stays the plain-text
     // source of truth for the in-app Notification row and every channel.
     html?: string;
+    // Push only: the page a tapped notification opens (path on the site).
+    url?: string;
     channels?: NotificationChannel[];
   }): Promise<void>;
 }
@@ -129,6 +136,7 @@ class DefaultNotificationService implements NotificationService {
     title,
     body,
     html,
+    url,
     channels = ["IN_APP"],
   }: {
     userId: string;
@@ -137,6 +145,7 @@ class DefaultNotificationService implements NotificationService {
     title: string;
     body: string;
     html?: string;
+    url?: string;
     channels?: NotificationChannel[];
   }): Promise<void> {
     await db.notification.create({
@@ -145,6 +154,10 @@ class DefaultNotificationService implements NotificationService {
 
     for (const channel of channels) {
       if (channel === "IN_APP") continue;
+      if (channel === "PUSH") {
+        await sendPushToUser(userId, { title, body, url });
+        continue;
+      }
       await this.transports[channel].send({ to: userContact, title, body, html });
     }
   }

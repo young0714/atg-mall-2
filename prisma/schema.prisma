@@ -90,6 +90,10 @@ model User {
   // Set from the unsubscribe link in an abandoned-cart reminder email.
   cartRemindersOptOut Boolean @default(false)
 
+  // Push notifications: one row per device/browser that allowed them.
+  pushSubscriptions PushSubscription[]
+  lastPromoPushAt   DateTime? // promotions are limited to one per customer per day
+
   webAuthnCredentials WebAuthnCredential[]
   couponRedemptions   CouponRedemption[]
 
@@ -1697,4 +1701,38 @@ model CartReminderLog {
 
   @@index([userId, sentAt])
   @@index([sentAt])
+}
+
+// ---------------------------------------------------------------------------
+// Push notifications (Web Push / VAPID, see pushService.ts). A device that
+// allowed notifications has one PushSubscription; it is deleted when the
+// push service reports it gone (404/410) or the customer turns them off.
+// ---------------------------------------------------------------------------
+
+model PushSubscription {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastSentAt DateTime?
+
+  @@index([userId])
+}
+
+// A promotion sent from Admin -> Send a notification.
+model PushCampaign {
+  id          String   @id @default(cuid())
+  title       String
+  body        String
+  url         String
+  audience    String
+  sentCount   Int      @default(0) // devices reached
+  userCount   Int      @default(0) // customers reached
+  skippedRate Int      @default(0) // customers skipped by the once-a-day limit
+  createdById String
+  createdAt   DateTime @default(now())
 }

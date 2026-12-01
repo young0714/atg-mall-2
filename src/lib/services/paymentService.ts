@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { notificationService, NOTIFICATION_EVENTS } from "./notificationService";
 import { renderEmailLayout, APP_URL } from "@/lib/email/emailLayout";
 import { walletService } from "./walletService";
+import { formatMoney } from "@/lib/money";
 import { commissionService } from "./commissionService";
 import { matchNames } from "./nameMatchService";
 import { checkDepositLimit } from "./depositLimitService";
@@ -517,6 +518,7 @@ export async function confirmFlutterwaveTransaction(transactionId: string): Prom
       referenceType: "DEPOSIT",
       referenceId: payment.providerRef ?? payment.id,
     });
+    await notifyWalletDeposit(payment.userId, payment.amountMinor, payment.currency);
   }
 
   return { ok: true };
@@ -591,6 +593,7 @@ async function finalizeWaychitPayment(
       referenceType: "DEPOSIT",
       referenceId: payment.providerRef ?? payment.id,
     });
+    await notifyWalletDeposit(payment.userId, payment.amountMinor, payment.currency);
   }
 
   return { ok: true };
@@ -741,6 +744,7 @@ export async function confirmModemPayTransaction(paymentIntentId: string): Promi
       referenceType: "DEPOSIT",
       referenceId: payment.providerRef ?? payment.id,
     });
+    await notifyWalletDeposit(payment.userId, payment.amountMinor, payment.currency);
   }
 
   return { ok: true };
@@ -756,4 +760,24 @@ const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
 export function gatewayLabel(currency: Currency): string {
   const name = paymentService.providerNameFor(currency);
   return name === "MOCK" ? "(mock payment, no real gateway connected yet)" : `(via ${PROVIDER_DISPLAY_NAMES[name] ?? name})`;
+}
+
+/** In-app + push note that a wallet top-up landed. Never throws: the money is already credited. */
+async function notifyWalletDeposit(userId: string, amountMinor: number, currency: Currency): Promise<void> {
+  try {
+    const user = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (!user) return;
+    await notificationService.notify({
+      userId,
+      userContact: user.email,
+      event: NOTIFICATION_EVENTS.WALLET_DEPOSIT,
+      title: "💳 Wallet funded",
+      body: `${formatMoney(amountMinor, currency)} has been added to your ATG Wallet.`,
+      url: "/account/wallet",
+      channels: ["IN_APP", "PUSH"],
+    });
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error("[paymentService] wallet deposit notification failed", err);
+  }
 }

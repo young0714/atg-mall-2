@@ -6,6 +6,8 @@ import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { WhatsAppButton } from "@/components/layout/WhatsAppButton";
+import { PushPrompt } from "@/components/push/PushPrompt";
+import { db } from "@/lib/db";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { InstallAppBanner } from "@/components/pwa/InstallAppBanner";
 import { SiteOffer } from "@/components/layout/SiteOffer";
@@ -95,6 +97,10 @@ const organizationJsonLd = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
   const pinLockActive = !!user?.pinEnabled;
+  // The "Get order updates?" card is offered once a customer has placed a paid order.
+  const hasOrdered = user
+    ? !!(await db.order.findFirst({ where: { userId: user.id, status: { notIn: ["PENDING_PAYMENT", "CANCELLED"] } }, select: { id: true } }).catch(() => null))
+    : false;
 
   return (
     <html lang="en" className={`${inter.variable} ${manrope.variable}`}>
@@ -125,6 +131,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Footer />
           <MobileNav />
           <WhatsAppButton />
+          <PushPrompt signedIn={!!user} hasOrdered={hasOrdered} publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ""} />
         </AppLockGate>
       </body>
     </html>

@@ -10,6 +10,7 @@ import type {
 import { generateAtgNumber } from "./trackingService";
 import { paymentService } from "./paymentService";
 import { walletService } from "./walletService";
+import { notifyOrderStatus } from "./orderStatusNotifier";
 import { notificationService, NOTIFICATION_EVENTS } from "./notificationService";
 import { renderEmailLayout, APP_URL } from "@/lib/email/emailLayout";
 import { currencyConversionService } from "./currencyConversionService";
@@ -505,6 +506,7 @@ class DefaultOrderService implements OrderService {
   }
 
   async advanceStatus(orderId: string, status: OrderStatus, description?: string): Promise<void> {
+    const before = await db.order.findUnique({ where: { id: orderId }, select: { status: true } });
     await db.order.update({ where: { id: orderId }, data: { status } });
     // A cancelled order never happened: free the customer's one use (and the offer's place).
     if (status === "CANCELLED") await db.couponRedemption.deleteMany({ where: { orderId } });
@@ -515,6 +517,7 @@ class DefaultOrderService implements OrderService {
         description: description ?? `Order status updated to ${status.replaceAll("_", " ")}.`,
       },
     });
+    if (before && before.status !== status) await notifyOrderStatus(orderId, status);
   }
 }
 

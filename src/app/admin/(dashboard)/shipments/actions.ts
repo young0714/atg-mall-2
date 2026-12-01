@@ -7,6 +7,7 @@ import { generateAtgNumber } from "@/lib/services/trackingService";
 import type { OrderStatus, PackageStatus, ShipmentStatus, ShippingMethod } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { notifyOrderStatus } from "@/lib/services/orderStatusNotifier";
 
 // ShipmentStatus and OrderStatus/PackageStatus share most literal values but
 // are NOT identical enums (e.g. ShipmentStatus.READY_TO_SHIP corresponds to
@@ -122,7 +123,10 @@ export async function addTrackingEventAction(formData: FormData) {
     .filter((id): id is string => !!id);
   if (orderIds.length > 0) {
     const orderStatus = SHIPMENT_TO_ORDER_STATUS[status];
+    const changing = await db.order.findMany({ where: { id: { in: orderIds }, status: { not: orderStatus } }, select: { id: true } });
     await db.order.updateMany({ where: { id: { in: orderIds } }, data: { status: orderStatus } });
+    // Customers hear about it only when their order's status actually moved.
+    for (const o of changing) await notifyOrderStatus(o.id, orderStatus);
   }
 
   revalidatePath(`/admin/shipments/${shipmentId}`);
