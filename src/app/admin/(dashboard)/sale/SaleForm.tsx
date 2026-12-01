@@ -68,7 +68,7 @@ export function SaleForm({ action, initial }: { action: (fd: FormData) => void |
 
       <div className="rounded-xl2 border border-navy-100 p-4">
         <p className="font-medium text-navy-800">Delivery line (optional)</p>
-        <p className="text-xs text-navy-400">A second line under the headline, e.g. the last day to order for delivery before Christmas. Leave the date empty for no line.</p>
+        <p className="text-xs text-navy-400">A second line under the headline, e.g. the last day to order for it to ship before Christmas. Leave the date empty for no line.</p>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="orderByDate">Order by (last day, included)</label>

@@ -14,7 +14,7 @@ export function SaleBar({
   headline: string;
   endsAtIso: string;
   showCountdown: boolean;
-  /** Optional delivery line ("Order by 20 Dec for delivery before Christmas"); `line` is what the server worked out. */
+  /** Optional delivery line ("Order by 20 Dec to ship before Christmas"); `line` is what the server worked out. */
   orderBy?: { dateIso: string; message: string | null; afterMessage: string | null; line: string | null };
 }) {
   const [left, setLeft] = useState<{ text: string; over: boolean } | null>(null); // after mount: avoids a server/browser clock mismatch

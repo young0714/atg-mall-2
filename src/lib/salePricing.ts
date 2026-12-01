@@ -71,7 +71,7 @@ export function priceWithSale(listMinor: number, product: SaleProduct, sale: Sal
 
 export const defaultSaleHeadline = (percentOff: number) => `Launch sale: up to ${percentOff}% OFF`;
 
-export const DEFAULT_ORDER_BY_MESSAGE = "Order by {date} for delivery before Christmas";
+export const DEFAULT_ORDER_BY_MESSAGE = "Order by {date} to ship before Christmas";
 
 /** "20 Dec": how the order-by date is written in the message. */
 export const formatOrderByDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
