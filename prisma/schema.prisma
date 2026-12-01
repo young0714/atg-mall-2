@@ -1653,6 +1653,11 @@ model SiteSale {
   isActive      Boolean  @default(true)
   headline      String?
   showCountdown Boolean  @default(true)
+  // Optional "order by" delivery line under the sale headline. Shown until the end of
+  // orderByDate (UTC), then afterOrderByMessage (if set) takes its place.
+  orderByDate         DateTime?
+  orderByMessage      String?
+  afterOrderByMessage String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 }

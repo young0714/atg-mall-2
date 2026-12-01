@@ -86,6 +86,9 @@ export default async function AdminSalePage({ searchParams }: { searchParams: { 
             headline: sale?.headline ?? "",
             showCountdown: sale?.showCountdown ?? true,
             isActive: sale?.isActive ?? true,
+            orderByDate: sale?.orderByDate ? iso(sale.orderByDate) : "",
+            orderByMessage: sale?.orderByMessage ?? "",
+            afterOrderByMessage: sale?.afterOrderByMessage ?? "",
           }}
         />
       </div>

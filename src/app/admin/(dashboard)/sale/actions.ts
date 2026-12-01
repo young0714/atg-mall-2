@@ -22,6 +22,12 @@ export async function saveSaleAction(formData: FormData) {
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) fail("Those dates aren't valid.");
   if (endsAt < startsAt) fail("The end date must be on or after the start date.");
 
+  // Optional "order by" delivery line: whole day in UTC, like the sale dates. Empty date = no line.
+  const orderByRaw = String(formData.get("orderByDate") ?? "").trim();
+  if (orderByRaw && !/^\d{4}-\d{2}-\d{2}$/.test(orderByRaw)) fail("The order-by date isn't valid.");
+  const orderByDate = orderByRaw ? new Date(`${orderByRaw}T23:59:59.999Z`) : null;
+  if (orderByDate && Number.isNaN(orderByDate.getTime())) fail("The order-by date isn't valid.");
+
   const data = {
     percentOff,
     startsAt,
@@ -29,6 +35,9 @@ export async function saveSaleAction(formData: FormData) {
     isActive: formData.get("isActive") === "true",
     headline: String(formData.get("headline") ?? "").trim().slice(0, 80) || null,
     showCountdown: formData.get("showCountdown") === "true",
+    orderByDate,
+    orderByMessage: String(formData.get("orderByMessage") ?? "").trim().slice(0, 120) || null,
+    afterOrderByMessage: String(formData.get("afterOrderByMessage") ?? "").trim().slice(0, 120) || null,
   };
 
   const existing = await db.siteSale.findFirst({ orderBy: { updatedAt: "desc" } });
@@ -39,7 +48,7 @@ export async function saveSaleAction(formData: FormData) {
       action: "SITE_SALE_SAVED",
       entityType: "SiteSale",
       entityId: sale.id,
-      summary: `${sale.isActive ? "Saved (on)" : "Saved (off)"} site sale: ${sale.percentOff}% off, ${from} to ${to}`,
+      summary: `${sale.isActive ? "Saved (on)" : "Saved (off)"} site sale: ${sale.percentOff}% off, ${from} to ${to}${orderByRaw ? `, order by ${orderByRaw}` : ""}`,
     },
   });
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { salePriceMinor, defaultSaleHeadline } from "@/lib/salePricing";
+import { salePriceMinor, defaultSaleHeadline, orderByLine, DEFAULT_ORDER_BY_MESSAGE } from "@/lib/salePricing";
 
 export interface SaleFormValues {
   percentOff: number;
@@ -11,6 +11,9 @@ export interface SaleFormValues {
   headline: string;
   showCountdown: boolean;
   isActive: boolean;
+  orderByDate: string; // yyyy-mm-dd, or "" for no delivery line
+  orderByMessage: string;
+  afterOrderByMessage: string;
 }
 
 const money = (minor: number) => `$${(minor / 100).toFixed(2)}`;
@@ -61,6 +64,32 @@ export function SaleForm({ action, initial }: { action: (fd: FormData) => void |
         <label className="flex items-center gap-2 self-end pb-2 text-sm">
           <input type="checkbox" name="showCountdown" value="true" checked={v.showCountdown} onChange={(e) => set("showCountdown", e.target.checked)} /> Show a countdown
         </label>
+      </div>
+
+      <div className="rounded-xl2 border border-navy-100 p-4">
+        <p className="font-medium text-navy-800">Delivery line (optional)</p>
+        <p className="text-xs text-navy-400">A second line under the headline, e.g. the last day to order for delivery before Christmas. Leave the date empty for no line.</p>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="orderByDate">Order by (last day, included)</label>
+            <input id="orderByDate" name="orderByDate" type="date" className="input w-44" value={v.orderByDate} onChange={(e) => set("orderByDate", e.target.value)} />
+          </div>
+          <div>
+            <label className="label" htmlFor="orderByMessage">Message until then</label>
+            <input id="orderByMessage" name="orderByMessage" maxLength={120} className="input" value={v.orderByMessage} onChange={(e) => set("orderByMessage", e.target.value)} placeholder={DEFAULT_ORDER_BY_MESSAGE} />
+            <p className="mt-1 text-xs text-navy-400">{"{date}"} is replaced by the date. Leave empty for the wording shown.</p>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor="afterOrderByMessage">Message after that day</label>
+            <input id="afterOrderByMessage" name="afterOrderByMessage" maxLength={120} className="input" value={v.afterOrderByMessage} onChange={(e) => set("afterOrderByMessage", e.target.value)} placeholder="Order now, arrives in early January" />
+            <p className="mt-1 text-xs text-navy-400">Leave empty to hide the line once the date has passed.</p>
+          </div>
+        </div>
+        {v.orderByDate && (
+          <p className="mt-3 rounded-lg bg-red-700 px-3 py-2 text-center text-sm text-white">
+            🚚 {orderByLine({ orderByDate: new Date(`${v.orderByDate}T23:59:59.999Z`), orderByMessage: v.orderByMessage, afterOrderByMessage: v.afterOrderByMessage }) ?? "(no line: the date has passed and there is no after-message)"}
+          </p>
+        )}
       </div>
 
       <div className="rounded-xl2 border border-navy-100 bg-sand-50 p-4 text-sm leading-relaxed">

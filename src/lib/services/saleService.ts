@@ -19,6 +19,9 @@ export const getActiveSale = cache(async (): Promise<SaleRule | null> => {
       isActive: row.isActive,
       headline: row.headline,
       showCountdown: row.showCountdown,
+      orderByDate: row.orderByDate,
+      orderByMessage: row.orderByMessage,
+      afterOrderByMessage: row.afterOrderByMessage,
     };
     return isSaleLive(rule) ? rule : null;
   } catch {

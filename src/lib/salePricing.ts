@@ -17,6 +17,9 @@ export interface SaleRule {
   isActive: boolean;
   headline: string | null;
   showCountdown: boolean;
+  orderByDate?: Date | null; // inclusive: the message shows until the end of this day (UTC)
+  orderByMessage?: string | null;
+  afterOrderByMessage?: string | null;
 }
 
 export interface SaleProduct {
@@ -67,3 +70,22 @@ export function priceWithSale(listMinor: number, product: SaleProduct, sale: Sal
 }
 
 export const defaultSaleHeadline = (percentOff: number) => `Launch sale: up to ${percentOff}% OFF`;
+
+export const DEFAULT_ORDER_BY_MESSAGE = "Order by {date} for delivery before Christmas";
+
+/** "20 Dec": how the order-by date is written in the message. */
+export const formatOrderByDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/**
+ * The delivery line to show under the sale headline right now: the order-by message
+ * (with {date} filled in) until the end of the order-by day, then the after-message,
+ * or nothing if neither applies.
+ */
+export function orderByLine(sale: Pick<SaleRule, "orderByDate" | "orderByMessage" | "afterOrderByMessage">, now: Date = new Date()): string | null {
+  if (!sale.orderByDate) return null;
+  if (now <= sale.orderByDate) {
+    const template = sale.orderByMessage?.trim() || DEFAULT_ORDER_BY_MESSAGE;
+    return template.split("{date}").join(formatOrderByDate(sale.orderByDate));
+  }
+  return sale.afterOrderByMessage?.trim() || null;
+}
