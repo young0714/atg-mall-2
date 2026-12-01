@@ -87,6 +87,9 @@ model User {
   pinAttempts    Int       @default(0)
   pinLockedUntil DateTime?
 
+  // Set from the unsubscribe link in an abandoned-cart reminder email.
+  cartRemindersOptOut Boolean @default(false)
+
   webAuthnCredentials WebAuthnCredential[]
   couponRedemptions   CouponRedemption[]
 
@@ -449,6 +452,14 @@ model Cart {
   guestToken String?    @unique
   items      CartItem[]
   updatedAt  DateTime   @updatedAt
+
+  // Abandoned-cart reminders (see cartReminderService.ts). reminderActivityAt is
+  // the cart activity the reminders were sent for: if the customer adds to the
+  // cart again after that, the cart counts as new and the stage starts over.
+  reminderStage      Int               @default(0) // reminders already sent for reminderActivityAt
+  reminderActivityAt DateTime?
+  reminderLastSentAt DateTime?
+  reminderLogs       CartReminderLog[]
 }
 
 model CartItem {
@@ -1646,18 +1657,44 @@ model CouponRedemption {
 // ---------------------------------------------------------------------------
 
 model SiteSale {
-  id            String   @id @default(cuid())
-  percentOff    Int
-  startsAt      DateTime
-  endsAt        DateTime // inclusive
-  isActive      Boolean  @default(true)
-  headline      String?
-  showCountdown Boolean  @default(true)
+  id                  String    @id @default(cuid())
+  percentOff          Int
+  startsAt            DateTime
+  endsAt              DateTime // inclusive
+  isActive            Boolean   @default(true)
+  headline            String?
+  showCountdown       Boolean   @default(true)
   // Optional "order by" delivery line under the sale headline. Shown until the end of
   // orderByDate (UTC), then afterOrderByMessage (if set) takes its place.
   orderByDate         DateTime?
   orderByMessage      String?
   afterOrderByMessage String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Abandoned-cart reminders: one settings row (switched on in Admin -> Cart
+// reminders) and a log of every reminder sent, used for the results panel.
+// ---------------------------------------------------------------------------
+
+model CartReminderSettings {
+  id              String   @id @default(cuid())
+  isActive        Boolean  @default(false)
+  firstAfterHours Int      @default(3) // cart untouched this long before reminder 1
+  secondAfterDays Int      @default(3) // days after reminder 1 before reminder 2 (0 = no second reminder)
+  updatedAt       DateTime @updatedAt
+}
+
+model CartReminderLog {
+  id        String   @id @default(cuid())
+  cartId    String
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  userId    String
+  stage     Int // 1 or 2
+  itemCount Int
+  sentAt    DateTime @default(now())
+
+  @@index([userId, sentAt])
+  @@index([sentAt])
 }

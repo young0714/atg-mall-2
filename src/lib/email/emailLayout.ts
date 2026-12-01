@@ -33,6 +33,8 @@ export async function renderEmailLayout(params: {
   bodyHtml: string;
   cta?: EmailCta;
   includeTrending?: boolean;
+  // Small print under the company footer, e.g. an unsubscribe link (trusted HTML).
+  footerNoteHtml?: string;
 }): Promise<string> {
   const trendingHtml = params.includeTrending ? await renderTrendingSection() : "";
 
@@ -63,6 +65,7 @@ export async function renderEmailLayout(params: {
       <div style="background:#091426; padding:24px 40px;">
         <div style="font-size:12px; font-weight:600; color:#d6e0ec;">Apex Terra Global Limited</div>
         <div style="font-size:11px; color:#4f74a0; margin-top:4px;">WhatsApp/Call: +234 704 394 5345 &middot; support@apexterraglobal.com</div>
+        ${params.footerNoteHtml ? `<div style="font-size:11px; color:#4f74a0; margin-top:10px;">${params.footerNoteHtml}</div>` : ""}
       </div>
     </div>
   </div>
@@ -103,6 +106,6 @@ async function renderTrendingSection(): Promise<string> {
       </div>`;
 }
 
-function escapeHtml(s: string): string {
+export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }

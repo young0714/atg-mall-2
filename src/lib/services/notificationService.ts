@@ -94,8 +94,8 @@ const emailTransport: Transport = process.env.RESEND_API_KEY
  * customer's persistent notification history (e.g. a one-time verification
  * code). Reuses the same Resend-or-mock transport notify() uses.
  */
-export async function sendTransactionalEmail(params: { to: string; subject: string; body: string }): Promise<void> {
-  await emailTransport.send({ to: params.to, title: params.subject, body: params.body });
+export async function sendTransactionalEmail(params: { to: string; subject: string; body: string; html?: string }): Promise<void> {
+  await emailTransport.send({ to: params.to, title: params.subject, body: params.body, html: params.html });
 }
 
 export interface NotificationService {

@@ -24,6 +24,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { href: "/admin/hero-images", label: "Hero Images", permission: PERMISSIONS.MANAGE_PRODUCTS },
       { href: "/admin/sale", label: "Sale", permission: PERMISSIONS.MANAGE_PRODUCTS },
       { href: "/admin/coupons", label: "Coupons", permission: PERMISSIONS.MANAGE_PRODUCTS },
+      { href: "/admin/cart-reminders", label: "Cart Reminders", permission: PERMISSIONS.MANAGE_PRODUCTS },
       { href: "/admin/product-sources", label: "Product Sources", permission: PERMISSIONS.MANAGE_PRODUCTS },
       { href: "/admin/categories", label: "Categories", permission: PERMISSIONS.MANAGE_CATEGORIES },
       { href: "/admin/suppliers", label: "Suppliers", permission: PERMISSIONS.MANAGE_SUPPLIERS },
