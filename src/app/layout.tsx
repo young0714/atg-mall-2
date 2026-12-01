@@ -5,6 +5,7 @@ import "./globals.css";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { MobileNav } from "@/components/layout/MobileNav";
+import { WhatsAppButton } from "@/components/layout/WhatsAppButton";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { InstallAppBanner } from "@/components/pwa/InstallAppBanner";
 import { SiteOffer } from "@/components/layout/SiteOffer";
@@ -123,6 +124,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <main className="flex-1 pb-16 lg:pb-0">{children}</main>
           <Footer />
           <MobileNav />
+          <WhatsAppButton />
         </AppLockGate>
       </body>
     </html>
