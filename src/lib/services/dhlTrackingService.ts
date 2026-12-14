@@ -69,7 +69,9 @@ function formatLocation(address?: DhlAddress): string | null {
   return [cityOf(address), address.countryCode].filter(Boolean).join(", ") || null;
 }
 
-const titleOf = (s: DhlStatus) => (s.status && !/^\d+$/.test(s.status) ? s.status : s.description) || s.statusCode;
+// For some services "status" is a checkpoint code (Express: "OK", "AR", "DF"; eCommerce: "600"), not words, so use the description then.
+const isCode = (v: string) => /^[A-Z0-9]{1,4}$/.test(v.trim());
+const titleOf = (s: DhlStatus) => (s.status && !isCode(s.status) ? s.status : s.description) || s.statusCode;
 const detailOf = (s: DhlStatus) => s.description || s.remark || s.status || s.statusCode;
 
 /** Never throws: any failure (network, 404, bad key, rate limit, odd response) returns null and the caller keeps ATG's own data. */
