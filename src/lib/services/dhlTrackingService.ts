@@ -98,8 +98,19 @@ export async function getDhlTracking(trackingNumber: string): Promise<DhlTrackin
       statusCode: s.status.statusCode,
       status: titleOf(s.status),
       currentLocation: formatLocation(s.status.location?.address),
-      origin: { city: cityOf(s.origin?.address), countryCode: s.origin?.address?.countryCode ?? null },
-      destination: { city: cityOf(s.destination?.address), countryCode: s.destination?.address?.countryCode ?? null },
+      // DHL hides origin/destination for some shipments (they need the recipient's postal code), so fall back
+      // to the movement history: the earliest event is where it started, and a delivered parcel's last event is where it went.
+      ...(() => {
+        const events = (s.events ?? []).filter((e) => e.location?.address?.countryCode).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+        const first = events[0]?.location?.address;
+        const last = s.status.statusCode === "delivered" ? (s.status.location?.address?.countryCode ? s.status.location.address : events[events.length - 1]?.location?.address) : undefined;
+        const o = s.origin?.address?.countryCode ? s.origin.address : first;
+        const d = s.destination?.address?.countryCode ? s.destination.address : last;
+        return {
+          origin: { city: cityOf(o), countryCode: o?.countryCode ?? null },
+          destination: { city: cityOf(d), countryCode: d?.countryCode ?? null },
+        };
+      })(),
       estimatedDeliveryAt: s.estimatedTimeOfDelivery ? new Date(s.estimatedTimeOfDelivery) : null,
       timeline: (s.events ?? []).map((e) => ({
         status: titleOf(e),
