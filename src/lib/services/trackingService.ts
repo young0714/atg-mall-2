@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { getDhlTracking } from "./dhlTrackingService";
+import { getDhlTracking, isDhlTrackingConfigured, dhlToShipmentStatus } from "./dhlTrackingService";
 import { getFedexTracking } from "./fedexTrackingService";
 
 /**
@@ -46,6 +46,10 @@ export interface TrackingResult {
     status: string;
     weightGrams: number | null;
   }[];
+  origin: string; // "City, Country"
+  carrierName: string | null;
+  carrierTrackingNumber: string | null;
+  liveSource: "DHL" | "FEDEX" | null; // whose live data is shown (DHL's terms require crediting them)
 }
 
 export interface TrackingService {
@@ -76,13 +80,37 @@ class DefaultTrackingService implements TrackingService {
       occurredAt: e.occurredAt,
     }));
 
-    const liveProvider = shipment.carrier?.code ? LIVE_TRACKING_BY_CARRIER_CODE[shipment.carrier.code] : undefined;
-    if (isStale && shipment.status !== "DELIVERED" && liveProvider && shipment.carrier?.isLiveApiEnabled && shipment.carrierTrackingNumber) {
-      const live = await liveProvider(shipment.carrierTrackingNumber);
-      if (live) {
-        liveStatus = live.status;
-        liveLocation = live.currentLocation ?? liveLocation;
-        liveTimeline = live.timeline;
+    let liveSource: TrackingResult["liveSource"] = null;
+    let liveEta: Date | null = null;
+    let liveOrigin: string | null = null;
+    let liveDestinationCity: string | null = null;
+    const carrierCode = shipment.carrier?.code ?? null;
+
+    if (carrierCode === "DHL" && shipment.carrierTrackingNumber && isDhlTrackingConfigured()) {
+      const dhl = await getDhlTracking(shipment.carrierTrackingNumber);
+      if (dhl) {
+        liveSource = "DHL";
+        // Furthest along wins: staff can mark something DHL hasn't reported yet, and vice versa.
+        const order = ["READY_TO_SHIP", "SHIPPED", "IN_TRANSIT", "CUSTOMS", "OUT_FOR_DELIVERY", "DELIVERED"];
+        const dhlStatus = dhlToShipmentStatus(dhl);
+        if (dhlStatus && order.indexOf(dhlStatus) > order.indexOf(shipment.status)) liveStatus = dhlStatus;
+        liveLocation = dhl.currentLocation ?? liveLocation;
+        liveEta = dhl.estimatedDeliveryAt;
+        if (dhl.origin.city) liveOrigin = [dhl.origin.city, dhl.origin.countryCode].filter(Boolean).join(", ");
+        liveDestinationCity = dhl.destination.city;
+        const dhlEvents = dhl.timeline.map((e) => ({ status: e.status, location: e.location, description: e.description, occurredAt: e.occurredAt }));
+        liveTimeline = [...dhlEvents, ...liveTimeline].sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
+      }
+    } else {
+      const liveProvider = carrierCode ? LIVE_TRACKING_BY_CARRIER_CODE[carrierCode] : undefined;
+      if (isStale && shipment.status !== "DELIVERED" && liveProvider && shipment.carrier?.isLiveApiEnabled && shipment.carrierTrackingNumber) {
+        const live = await liveProvider(shipment.carrierTrackingNumber);
+        if (live) {
+          liveSource = carrierCode === "FEDEX" ? "FEDEX" : null;
+          liveStatus = live.status;
+          liveLocation = live.currentLocation ?? liveLocation;
+          liveTimeline = live.timeline;
+        }
       }
     }
 
@@ -91,8 +119,8 @@ class DefaultTrackingService implements TrackingService {
       status: liveStatus,
       method: shipment.method,
       destinationCountry: shipment.destinationCountryIso,
-      destinationCity: shipment.destinationCity,
-      estimatedDeliveryAt: shipment.estimatedDeliveryAt,
+      destinationCity: shipment.destinationCity ?? liveDestinationCity,
+      estimatedDeliveryAt: liveEta ?? shipment.estimatedDeliveryAt,
       currentLocation: liveLocation,
       timeline: liveTimeline,
       packages: shipment.packages.map((sp) => ({
@@ -100,6 +128,10 @@ class DefaultTrackingService implements TrackingService {
         status: sp.package.status,
         weightGrams: sp.package.weightGrams,
       })),
+      origin: liveOrigin ?? shipment.origin,
+      carrierName: shipment.carrier?.name ?? null,
+      carrierTrackingNumber: shipment.carrierTrackingNumber,
+      liveSource,
     };
   }
 }

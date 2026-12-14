@@ -8,6 +8,7 @@ import type { OrderStatus, PackageStatus, ShipmentStatus, ShippingMethod } from 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { notifyOrderStatus } from "@/lib/services/orderStatusNotifier";
+import { getDhlTracking, isDhlTrackingConfigured, dhlToShipmentStatus } from "@/lib/services/dhlTrackingService";
 
 // ShipmentStatus and OrderStatus/PackageStatus share most literal values but
 // are NOT identical enums (e.g. ShipmentStatus.READY_TO_SHIP corresponds to
@@ -131,4 +132,66 @@ export async function addTrackingEventAction(formData: FormData) {
 
   revalidatePath(`/admin/shipments/${shipmentId}`);
   revalidatePath("/admin/packages");
+}
+
+/**
+ * Creates an ATG shipment from a parcel already sent with a courier (DHL for now): no warehouse
+ * packages needed. ATG gets its own tracking number; origin, destination, status and the
+ * movement history come from DHL's live tracking (trackingService.ts merges them in).
+ */
+export async function createCourierShipmentAction(formData: FormData) {
+  await requirePermission(PERMISSIONS.MANAGE_SHIPMENTS);
+  const fail = (m: string): never => redirect(`/admin/shipments/courier?error=${encodeURIComponent(m)}`);
+
+  const carrierTrackingNumber = String(formData.get("carrierTrackingNumber") ?? "").replace(/\s+/g, "").trim();
+  const destinationChoice = String(formData.get("destinationCountryIso") ?? "AUTO").trim().toUpperCase();
+  const destinationCityInput = String(formData.get("destinationCity") ?? "").trim() || null;
+  if (!carrierTrackingNumber) fail("Enter the DHL tracking number.");
+
+  const existing = await db.shipment.findFirst({ where: { carrierTrackingNumber }, select: { id: true } });
+  if (existing) redirect(`/admin/shipments/${existing.id}?existing=1`);
+
+  const carrier = await db.carrier.findUnique({ where: { code: "DHL" } });
+  if (!carrier) fail("There is no carrier with code DHL. Add it in Admin → Carriers first.");
+  if (!isDhlTrackingConfigured()) fail("DHL tracking isn't set up on the server (DHL_API_KEY is missing).");
+
+  const dhl = await getDhlTracking(carrierTrackingNumber);
+  if (!dhl) fail(`DHL didn't return anything for ${carrierTrackingNumber}. Check the number. If it's right, the DHL key may be a test key, or DHL's daily limit was reached.`);
+
+  const destinationCountryIso = destinationChoice !== "AUTO" ? destinationChoice : dhl!.destination.countryCode?.toUpperCase();
+  if (!destinationCountryIso) fail("DHL doesn't say where this parcel is going. Choose the destination country.");
+
+  const originName = dhl!.origin.countryCode ? (new Intl.DisplayNames(["en"], { type: "region" }).of(dhl!.origin.countryCode) ?? dhl!.origin.countryCode) : null;
+  const origin = [dhl!.origin.city, originName].filter(Boolean).join(", ") || "—";
+  const status = (dhlToShipmentStatus(dhl!) ?? "READY_TO_SHIP") as ShipmentStatus;
+  const firstMove = dhl!.timeline.length ? new Date(Math.min(...dhl!.timeline.map((e) => e.occurredAt.getTime()))) : null;
+  const trackingNumber = generateAtgNumber("ATG", destinationCountryIso!);
+
+  const shipment = await db.shipment.create({
+    data: {
+      trackingNumber,
+      method: "COURIER",
+      origin,
+      destinationCountryIso: destinationCountryIso!,
+      destinationCity: destinationCityInput ?? dhl!.destination.city,
+      status,
+      carrierId: carrier!.id,
+      carrierTrackingNumber,
+      estimatedDeliveryAt: dhl!.estimatedDeliveryAt,
+      shippedAt: status !== "READY_TO_SHIP" ? firstMove : null,
+      deliveredAt: status === "DELIVERED" ? dhl!.timeline[0]?.occurredAt ?? new Date() : null,
+    },
+  });
+  await db.trackingEvent.create({
+    data: {
+      shipmentId: shipment.id,
+      status: "REGISTERED",
+      location: origin === "—" ? null : origin,
+      description: `Shipment registered with ATG Mall (${carrier!.name} ${carrierTrackingNumber}).`,
+      occurredAt: firstMove ?? new Date(),
+    },
+  });
+
+  revalidatePath("/admin/shipments");
+  redirect(`/admin/shipments/${shipment.id}?created=1`);
 }

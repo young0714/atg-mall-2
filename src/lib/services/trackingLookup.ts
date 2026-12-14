@@ -28,6 +28,7 @@ export interface TrackingView {
   events: { title: string; description: string; location: string | null; at: Date }[];
   details: { label: string; value: string }[];
   items: { name: string; image: string | null; quantity: number }[] | null;
+  credit: string | null; // e.g. DHL's required "Delivered by Deutsche Post DHL Group"
 }
 
 const regionName = (iso: string) => {
@@ -38,7 +39,9 @@ const regionName = (iso: string) => {
   }
 };
 
-const words = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+// ATG's own status codes (IN_TRANSIT) become "In transit"; courier sentences (DHL's) are kept as written.
+const words = (s: string) => (/^[A-Z_]+$/.test(s) ? s.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) : s);
+const detail = (title: string, description: string) => (description.trim() === title.trim() ? "" : description);
 
 // --- Orders ---
 
@@ -79,7 +82,7 @@ async function orderView(orderNumber: string, viewerUserId: string | null): Prom
       packages: {
         select: {
           shipmentLinks: {
-            select: { shipment: { select: { trackingNumber: true, method: true, origin: true, estimatedDeliveryAt: true, trackingEvents: { orderBy: { occurredAt: "desc" } } } } },
+            select: { shipment: { select: { trackingNumber: true, method: true, origin: true, estimatedDeliveryAt: true } } },
           },
         },
       },
@@ -89,9 +92,13 @@ async function orderView(orderNumber: string, viewerUserId: string | null): Prom
 
   const shipments = order.packages.flatMap((p) => p.shipmentLinks.map((s) => s.shipment));
   const quote = order.shipments[0];
+  // Shipment history comes through trackingService, so a DHL-linked shipment shows DHL's live movements here too.
+  const live = (await Promise.all(Array.from(new Set(shipments.map((s) => s.trackingNumber))).map((n) => trackingService.track(n)))).filter(
+    (r): r is NonNullable<typeof r> => r !== null,
+  );
   const events = [
-    ...order.trackingEvents.map((e) => ({ title: words(e.status), description: e.description, location: e.location, at: e.occurredAt })),
-    ...shipments.flatMap((s) => s.trackingEvents.map((e) => ({ title: words(e.status), description: e.description, location: e.location, at: e.occurredAt }))),
+    ...order.trackingEvents.map((e) => ({ title: words(e.status), description: detail(words(e.status), e.description), location: e.location, at: e.occurredAt })),
+    ...live.flatMap((r) => r.timeline.map((e) => ({ title: words(e.status), description: detail(words(e.status), e.description), location: e.location, at: new Date(e.occurredAt) }))),
   ]
     .filter((e, i, all) => all.findIndex((o) => o.at.getTime() === e.at.getTime() && o.title === e.title) === i)
     .sort((a, b) => b.at.getTime() - a.at.getTime());
@@ -100,7 +107,7 @@ async function orderView(orderNumber: string, viewerUserId: string | null): Prom
   const originCity = quote?.shippingOrigin?.city ?? shipments[0]?.origin?.split(",")[0] ?? regionName(originCountryIso);
   const destIso = order.address?.countryIso ?? order.destinationIso;
   const estimate =
-    shipments.find((s) => s.estimatedDeliveryAt)?.estimatedDeliveryAt ??
+    live.find((r) => r.estimatedDeliveryAt)?.estimatedDeliveryAt ??
     (quote ? new Date(order.createdAt.getTime() + quote.estimatedDeliveryDaysMax * 86_400_000) : null);
 
   const stopped = order.status === "CANCELLED" || order.status === "REFUNDED";
@@ -134,6 +141,7 @@ async function orderView(orderNumber: string, viewerUserId: string | null): Prom
       { label: "Items", value: String(order.items.reduce((n, i) => n + i.quantity, 0)) },
     ],
     items: isOwner ? order.items.map((i) => ({ name: i.nameSnapshot, image: i.imageSnapshot, quantity: i.quantity })) : null,
+    credit: live.some((r) => r.liveSource === "DHL") ? "Delivered by Deutsche Post DHL Group" : null,
   };
 }
 
@@ -149,7 +157,7 @@ function shipmentStep(liveStatus: string, ownStatus: string): number {
   if (s.includes("OUT_FOR_DELIVERY")) return 4;
   if (s.includes("CUSTOMS") || s.includes("CLEARANCE")) return 3;
   if (s.includes("TRANSIT")) return 2;
-  return SHIPMENT_STEP_OF[ownStatus] ?? SHIPMENT_STEP_OF[s] ?? 0;
+  return SHIPMENT_STEP_OF[s] ?? SHIPMENT_STEP_OF[ownStatus] ?? 0;
 }
 
 async function shipmentView(trackingNumber: string): Promise<TrackingView | null> {
@@ -157,11 +165,12 @@ async function shipmentView(trackingNumber: string): Promise<TrackingView | null
   if (!result) return null;
   const shipment = await db.shipment.findUnique({
     where: { trackingNumber: result.trackingNumber },
-    select: { status: true, origin: true, totalWeightGrams: true, shippedAt: true, carrier: { select: { name: true } } },
+    select: { status: true, totalWeightGrams: true, shippedAt: true },
   });
   const step = shipmentStep(result.status, shipment?.status ?? "");
-  const [originCity, ...rest] = (shipment?.origin ?? "Guangzhou, China").split(",").map((p) => p.trim());
-  const events = result.timeline.map((e) => ({ title: words(e.status), description: e.description, location: e.location, at: new Date(e.occurredAt) }));
+  const [originCity, ...rest] = result.origin.split(",").map((p) => p.trim());
+  const originCountry = rest.join(", ");
+  const events = result.timeline.map((e) => ({ title: words(e.status), description: detail(words(e.status), e.description), location: e.location, at: new Date(e.occurredAt) }));
 
   return {
     kind: "shipment",
@@ -171,19 +180,21 @@ async function shipmentView(trackingNumber: string): Promise<TrackingView | null
     notice: null,
     steps: SHIPMENT_STEPS,
     currentStep: step,
-    origin: { city: originCity, country: rest.join(", ") || "China" },
+    origin: { city: originCity, country: originCountry.length === 2 ? regionName(originCountry) : originCountry || "China" },
     destination: { city: result.destinationCity, country: await destinationCountryNameFor(result.destinationCountry) },
     estimatedDelivery: step === 5 ? null : result.estimatedDeliveryAt,
     lastUpdate: events[0] ? { location: events[0].location ?? result.currentLocation, at: events[0].at } : null,
     events,
     details: [
       { label: "Method", value: SHIPPING_METHOD_LABELS[result.method as ShippingMethod] ?? words(result.method) },
-      ...(shipment?.carrier ? [{ label: "Carrier", value: shipment.carrier.name }] : []),
+      ...(result.carrierName ? [{ label: "Carrier", value: result.carrierName }] : []),
+      ...(result.carrierName && result.carrierTrackingNumber ? [{ label: `${result.carrierName} number`, value: result.carrierTrackingNumber }] : []),
       ...(shipment?.shippedAt ? [{ label: "Shipped", value: shipment.shippedAt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) }] : []),
-      { label: "Packages", value: String(result.packages.length || 1) },
+      ...(result.packages.length ? [{ label: "Packages", value: String(result.packages.length) }] : []),
       ...(shipment?.totalWeightGrams ? [{ label: "Weight", value: `${(shipment.totalWeightGrams / 1000).toFixed(1)} kg` }] : []),
     ],
     items: null,
+    credit: result.liveSource === "DHL" ? "Delivered by Deutsche Post DHL Group" : null,
   };
 }
 

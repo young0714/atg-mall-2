@@ -13,7 +13,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 export const metadata: Metadata = { title: "Admin — Shipment Detail" };
 export const dynamic = "force-dynamic";
 
-export default async function AdminShipmentDetailPage({ params }: { params: { id: string } }) {
+export default async function AdminShipmentDetailPage({ params, searchParams }: { params: { id: string }; searchParams: { created?: string; existing?: string } }) {
   await requirePermission(PERMISSIONS.MANAGE_SHIPMENTS);
 
   const [shipment, carriers] = await Promise.all([
@@ -35,11 +35,21 @@ export default async function AdminShipmentDetailPage({ params }: { params: { id
         <StatusBadge status={shipment.status} className="text-sm" />
       </div>
 
+      {searchParams.created && <div className="rounded-lg bg-atggreen-50 p-3 text-sm text-atggreen-700">Created. DHL found the parcel, and its movements now show on the tracking page.</div>}
+      {searchParams.existing && <div className="rounded-lg bg-atgblue-50 p-3 text-sm text-atgblue-700">This DHL number already has an ATG shipment, so here it is.</div>}
+      <div className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+        <span className="text-navy-600">
+          Customer tracking page: <strong className="text-navy-900">atg-mall.com/track/{shipment.trackingNumber}</strong>
+        </span>
+        <a href={`/track/${shipment.trackingNumber}`} target="_blank" rel="noopener noreferrer" className="btn-outline btn-sm">Open tracking page ↗</a>
+      </div>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
         <div className="space-y-6">
           <div className="card p-5">
             <h2 className="mb-3 font-semibold text-navy-900">Packages in this shipment</h2>
             <ul className="space-y-1.5 text-sm text-navy-600">
+              {shipment.packages.length === 0 && <li className="text-navy-400">None: created from a courier tracking number.</li>}
               {shipment.packages.map((sp) => (
                 <li key={sp.id}>{sp.package.packageCode} — {sp.package.user.fullName}</li>
               ))}

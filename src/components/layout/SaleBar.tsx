@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { remaining } from "@/lib/countdown";
 import { orderByLine } from "@/lib/salePricing";
 
@@ -19,6 +20,7 @@ export function SaleBar({
 }) {
   const [left, setLeft] = useState<{ text: string; over: boolean } | null>(null); // after mount: avoids a server/browser clock mismatch
   const [deliveryLine, setDeliveryLine] = useState(orderBy?.line ?? null);
+  const pathname = usePathname();
 
   useEffect(() => {
     const tick = () => {
@@ -33,6 +35,8 @@ export function SaleBar({
   }, [endsAtIso, showCountdown, orderBy]);
 
   if (left?.over) return null; // the sale ended while the page was open
+  // Courier tracking data (e.g. DHL's) must not be shown next to advertising, so no sale bar on tracking results.
+  if (pathname.startsWith("/track/")) return null;
 
   const endDate = new Date(endsAtIso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 

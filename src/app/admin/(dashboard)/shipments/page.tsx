@@ -26,7 +26,10 @@ export default async function AdminShipmentsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-display font-bold text-navy-900">Shipments</h1>
-        <Link href="/admin/shipments/new" className="btn-primary btn-sm">Create Shipment</Link>
+        <div className="flex gap-2">
+          <Link href="/admin/shipments/courier" className="btn-outline btn-sm">From DHL number</Link>
+          <Link href="/admin/shipments/new" className="btn-primary btn-sm">Create Shipment</Link>
+        </div>
       </div>
 
       {shipments.length === 0 ? (

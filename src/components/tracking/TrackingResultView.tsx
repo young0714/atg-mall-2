@@ -180,6 +180,7 @@ export function TrackingResultView({ view }: { view: TrackingView }) {
           )}
         </div>
       </div>
+      {view.credit && <p className="text-sm font-medium text-navy-600">{view.credit}</p>}
       <p className="text-xs text-navy-400">Times are shown in West Africa / UTC time. Questions about a delivery? Tap the WhatsApp button and we&apos;ll help.</p>
     </div>
   );
