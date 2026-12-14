@@ -22,7 +22,7 @@ export default async function CourierShipmentPage({ searchParams }: { searchPara
         <h1 className="mt-1 text-2xl font-display font-bold text-navy-900">Shipment from a DHL tracking number</h1>
         <p className="text-sm text-navy-500">
           For a parcel already sent with DHL. ATG Mall gives it its own tracking number, and the customer&apos;s tracking page shows DHL&apos;s
-          live movement history (refreshed every 30 minutes), with the route and status filled in from DHL. Only use it for your own or your
+          live movement history (refreshed every 2 hours), with the route and status filled in from DHL. Only use it for your own or your
           customers&apos; real shipments: that&apos;s a condition of DHL&apos;s tracking service.
         </p>
       </div>

@@ -5,15 +5,15 @@ import "server-only";
  * spec v1.5.8). One host serves sandbox and production; what you get depends on the key
  * (DHL's demo key returns mocked data only). Auth is a single `DHL-API-Key` header.
  *
- * DHL's starting allowance is 250 calls a day, at most one every 5 seconds, so answers are
- * cached for 30 minutes per tracking number (Next.js fetch cache) instead of calling DHL on
- * every page view. DHL's terms: show "Delivered by Deutsche Post DHL Group" wherever this
+ * DHL's allowance is 250 calls a day, at most one every 5 seconds, and they expect each shipment
+ * to be tracked about 5-10 times a day, so answers are cached for 2 hours per tracking number
+ * (Next.js fetch cache, at most 12 lookups a day) instead of calling DHL on every page view. DHL's terms: show "Delivered by Deutsche Post DHL Group" wherever this
  * data is displayed, use it only for your own or your customers' real shipments, never next
  * to advertising, and don't keep it more than 30 days after delivery (nothing here stores it).
  */
 
 const DEFAULT_BASE_URL = "https://api-eu.dhl.com/track";
-const CACHE_SECONDS = 30 * 60;
+const CACHE_SECONDS = 2 * 60 * 60; // DHL asks for about 5-10 lookups per shipment per day
 
 export function isDhlTrackingConfigured(): boolean {
   return !!process.env.DHL_API_KEY;
